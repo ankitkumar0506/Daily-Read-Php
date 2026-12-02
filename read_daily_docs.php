@@ -1,261 +1,248 @@
 <?php
-// 2026-12-01 17:50:32
+// 2026-12-02 23:04:03
 
 /* PHP
-Topic: PHP Traits  
+Topic: PDO Prepared Statements in PHP
 
-Explanation:  
-A trait is a mechanism for code reuse in single inheritance languages like PHP.  
-It allows you to compose classes by inserting methods defined in a trait, avoiding duplication.  
-Traits can contain methods, properties, and even abstract method declarations that the using class must implement.  
-You can use multiple traits in one class, and conflict resolution operators (insteadof, as) handle method name collisions.  
-Traits are especially useful for sharing common functionality across unrelated class hierarchies.  
+Explanation:
+Prepared statements are a secure way to execute SQL queries with user‑supplied data. They separate the query structure from the actual values, preventing SQL injection attacks. PDO (PHP Data Objects) provides a consistent interface for prepared statements across many database systems. You prepare the statement once, bind parameters, and then execute it as many times as needed. This approach also improves performance for repeated queries because the database can cache the execution plan.
 
-Code example (with comments):
+Code example with comments:
+// Create a PDO instance to connect to a MySQL database
+$dsn = 'mysql:host=localhost;dbname=example_db;charset=utf8mb4';
+$username = 'db_user';
+$password = 'db_pass';
+$options = [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, // Throw exceptions on errors
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, // Fetch rows as associative arrays
+];
+$pdo = new PDO($dsn, $username, $password, $options);
 
-<?php
-// Define a trait with reusable methods
-trait LoggerTrait {
-    // Log a message with a timestamp
-    public function log(string $message): void {
-        echo "[" . date('Y-m-d H:i:s') . "] " . $message . PHP_EOL;
-    }
+// Prepare an INSERT statement with named placeholders
+$sql = 'INSERT INTO users (username, email, created_at) VALUES (:username, :email, NOW())';
+$stmt = $pdo->prepare($sql); // The query is sent to the server but not executed yet
 
-    // Helper method to format messages
-    protected function formatMessage(string $level, string $msg): string {
-        return strtoupper($level) . ": " . $msg;
-    }
-}
+// Bind values to the placeholders and execute
+$data = [
+    ':username' => 'alice',
+    ':email'    => 'alice@example.com',
+];
+$stmt->execute($data); // The statement is executed safely with the bound parameters
 
-// Another trait that provides alerting capabilities
-trait AlertTrait {
-    public function alert(string $msg): void {
-        // In a real app this might send an email or push notification
-        echo "ALERT: " . $msg . PHP_EOL;
-    }
-}
-
-// A class that uses both traits
-class UserService {
-    use LoggerTrait, AlertTrait {
-        // Resolve potential method name conflicts (none here, just an example)
-        LoggerTrait::log insteadof AlertTrait;
-        AlertTrait::alert as sendAlert; // alias the alert method
-    }
-
-    public function createUser(string $username): void {
-        // Some user creation logic...
-        $this->log($this->formatMessage('info', "User '{$username}' created."));
-        if ($username === 'admin') {
-            $this->sendAlert("Admin account was created!");
-        }
-    }
-}
-
-// Usage
-$service = new UserService();
-$service->createUser('john_doe');
-$service->createUser('admin');
-?>
+// For a SELECT query, you can fetch results after execution
+$stmt = $pdo->prepare('SELECT id, username, email FROM users WHERE email = :email');
+$stmt->execute([':email' => 'alice@example.com']);
+$user = $stmt->fetch(); // Retrieve the matching row as an associative array
+print_r($user); // Display the fetched user data.
 */
 
 /* Laravel
-Topic: Laravel Queues with Redis
+Laravel Queues with Redis
 
-Explanation:  
-Laravel queues allow you to defer time‑consuming tasks such as sending emails, processing uploads, or generating reports to a background worker.  
-By using Redis as the queue driver you gain a fast, in‑memory data store that can handle high throughput and supports multiple workers out of the box.  
-Jobs are defined as plain PHP classes that implement the ShouldQueue contract and are dispatched from anywhere in the application.  
-When a job is pushed onto the Redis queue, a worker process picks it up, runs the handle() method, and then removes it from the queue.  
-If a job fails, Laravel can automatically retry it a configurable number of times and store failure details for later inspection.
+Explanation  
+Laravel queues allow you to defer time‑consuming tasks such as sending emails, processing images, or interacting with external APIs. By configuring the queue driver to use Redis, you get an in‑memory data store that provides fast, reliable message handling. Jobs are pushed onto a Redis list and workers pull them off, processing each job in isolation. This approach keeps the main request cycle snappy and improves overall application responsiveness. Laravel’s queue system also offers retry attempts, delays, and job chaining out of the box.
 
-Code example (Job class, dispatching, and queue configuration):
+Code Example  
 
-<?php
-// app/Jobs/SendWelcomeEmail.php
-namespace App\Jobs;
+// app/Jobs/SendWelcomeEmail.php  
+namespace App\Jobs;  
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
-use App\Mail\WelcomeMail;
-use Mail;
+use Illuminate\Bus\Queueable;  
+use Illuminate\Contracts\Queue\ShouldQueue;  
+use Illuminate\Foundation\Bus\Dispatchable;  
+use Illuminate\Queue\InteractsWithQueue;  
+use Illuminate\Queue\SerializesModels;  
+use App\Mail\WelcomeMail;  
+use Mail;  
 
-class SendWelcomeEmail implements ShouldQueue
-{
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+class SendWelcomeEmail implements ShouldQueue  
+{  
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;  
 
-    protected $user;   // The user instance that will receive the email
+    protected $user;  
 
-    // Constructor receives data that will be serialized onto the queue payload
-    public function __construct($user)
-    {
-        $this->user = $user;
-    }
+    /**  
+     * Create a new job instance.  
+     *  
+     * @param  \App\Models\User  $user  
+     * @return void  
+     */  
+    public function __construct($user)  
+    {  
+        $this->user = $user;  
+    }  
 
-    // This method is executed by the worker process
-    public function handle()
-    {
-        // Send the email using Laravel's Mail façade
-        Mail::to($this->user->email)->send(new WelcomeMail($this->user));
-    }
-}
+    /**  
+     * Execute the job.  
+     *  
+     * @return void  
+     */  
+    public function handle()  
+    {  
+        // Send the welcome email using the built‑in Mail facade  
+        Mail::to($this->user->email)->send(new WelcomeMail($this->user));  
+    }  
+}  
 
-// Somewhere in a controller or service, dispatch the job
-use App\Jobs\SendWelcomeEmail;
+// Dispatch the job (e.g., in a controller after user registration)  
+use App\Jobs\SendWelcomeEmail;  
 
-public function register(Request $request)
-{
-    $user = User::create($request->all());
+public function register(Request $request)  
+{  
+    $user = User::create($request->all());  
 
-    // Push the job onto the default queue (Redis in this case)
-    SendWelcomeEmail::dispatch($user);
-}
+    // Push the job onto the Redis queue named "default"  
+    SendWelcomeEmail::dispatch($user);  
 
-// config/queue.php – ensure Redis driver is set as default
-/*
-'default' => env('QUEUE_CONNECTION', 'redis'),
+    return response()->json(['message' => 'User registered, welcome email queued.']);  
+}  
 
-'connections' => [
+// .env configuration for Redis queue driver  
+QUEUE_CONNECTION=redis  
 
-    'redis' => [
-        'driver' => 'redis',
-        'connection' => 'default',
-        'queue' => env('REDIS_QUEUE', 'default'),
-        'retry_after' => 90,
-        'block_for' => null,
-    ],
+// config/queue.php – ensure the redis connection is defined  
+'connections' => [  
+    'redis' => [  
+        'driver' => 'redis',  
+        'connection' => 'default',  
+        'queue' => env('REDIS_QUEUE', 'default'),  
+        'retry_after' => 90,  
+        'block_for' => null,  
+    ],  
+    // other connections...  
+],  
 
-],
-*/
+// Start a worker to process the queue (run in terminal)  
+php artisan queue:work redis --tries=3 --timeout=60  
 
-// .env – define Redis connection and queue name
-/*
-QUEUE_CONNECTION=redis
-REDIS_HOST=127.0.0.1
-REDIS_PASSWORD=null
-REDIS_PORT=6379
-REDIS_QUEUE=default
-*/
-
-// To start a worker that processes the Redis queue, run in the terminal:
-php artisan queue:work redis --tries=3
-
-// The worker will listen for jobs, execute the handle() method, and automatically retry up to 3 times if a job fails.
+// Optional: to run the worker as a daemon using Supervisor, create a config like:  
+[program:laravel-queue]  
+process_name=%(program_name)s_%(process_num)02d  
+command=php /path/to/your/project/artisan queue:work redis --sleep=3 --tries=3  
+autostart=true  
+autorestart=true  
+numprocs=3  
+user=www-data  
+redirect_stderr=true  
+stdout_logfile=/path/to/your/project/storage/logs/laravel-queue.log  
 */
 
 /* MySQL
-Topic: Common Table Expressions (CTEs) in MySQL  
+MySQL Topic: Stored Procedures  
 
 Explanation:  
-A Common Table Expression (CTE) is a temporary result set that you can reference within a SELECT, INSERT, UPDATE, or DELETE statement. It is defined using the WITH clause and improves readability by allowing you to break complex queries into logical building blocks. CTEs can be recursive, enabling hierarchical data traversal such as organizational charts or bill‑of‑materials. They exist only for the duration of the statement, so no cleanup is required. MySQL supports both non‑recursive and recursive CTEs starting with version 8.0.  
+Stored procedures are pre‑compiled SQL code stored in the MySQL server that can be executed repeatedly with optional input parameters. They help encapsulate business logic, reduce network traffic, and improve performance by avoiding repeated parsing of identical queries. You can declare variables, use flow‑control statements (IF, LOOP, WHILE), and handle errors inside a procedure. Permissions to execute a procedure are controlled separately from the underlying tables. They are useful for tasks such as batch updates, data validation, or complex calculations that need to run on the server side.  
 
-Code Example (with comments):  
-
--- Define a non‑recursive CTE that calculates total sales per product  
-WITH product_sales AS (  
-    SELECT p.id AS product_id, p.name, SUM(o.quantity * o.price) AS total_sales  
-    FROM products p  
-    JOIN orders o ON p.id = o.product_id  
-    GROUP BY p.id, p.name  
+Code Example:  
+CREATE PROCEDURE TransferFunds(  
+    IN p_sender_id INT,  
+    IN p_receiver_id INT,  
+    IN p_amount DECIMAL(10,2)  
 )  
--- Use the CTE to retrieve the top 5 best‑selling products  
-SELECT product_id, name, total_sales  
-FROM product_sales  
-ORDER BY total_sales DESC  
-LIMIT 5;  
+BEGIN  
+    -- Verify that the sender has sufficient balance  
+    DECLARE v_sender_balance DECIMAL(10,2);  
+    SELECT balance INTO v_sender_balance  
+    FROM accounts  
+    WHERE account_id = p_sender_id  
+    FOR UPDATE;  
+  
+    IF v_sender_balance < p_amount THEN  
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Insufficient funds';  
+    END IF;  
+  
+    -- Deduct amount from sender  
+    UPDATE accounts  
+    SET balance = balance - p_amount  
+    WHERE account_id = p_sender_id;  
+  
+    -- Add amount to receiver  
+    UPDATE accounts  
+    SET balance = balance + p_amount  
+    WHERE account_id = p_receiver_id;  
+  
+    -- Record the transaction  
+    INSERT INTO transactions(sender_id, receiver_id, amount, trans_date)  
+    VALUES (p_sender_id, p_receiver_id, p_amount, NOW());  
+END;  
 
--- Recursive CTE example: generate a simple number series from 1 to 10  
-WITH RECURSIVE numbers AS (  
-    SELECT 1 AS n                     -- Anchor member: start at 1  
-    UNION ALL  
-    SELECT n + 1 FROM numbers WHERE n < 10  -- Recursive member: add 1 until 10  
-)  
-SELECT n FROM numbers;   -- Result: rows with values 1 through 10  
+-- To call the procedure:  
+CALL TransferFunds(101, 202, 250.00);   (this line is an example of execution)
 */
 
 /* JavaScript
-Topic: Closures and the Module Pattern
+Topic: Closures and Lexical Scoping in JavaScript  
 
-Explanation:
-- A closure is a function that retains access to its lexical scope even when executed outside that scope.  
-- This property lets you create private variables that cannot be accessed directly from outside the function.  
-- The module pattern leverages closures to encapsulate implementation details and expose a public API.  
-- By returning an object containing methods that reference the private data, you achieve data hiding and better organization.  
-- This pattern is especially useful for managing state in larger codebases without polluting the global namespace.
+Explanation:  
+- A closure is a function that retains access to variables from its outer (enclosing) scope even after that outer function has finished executing.  
+- JavaScript’s lexical scoping means a function’s scope is determined by where it is written in the source code, not by where it is called.  
+- Closures enable data privacy, function factories, and partial application, making them a powerful tool for modular code.  
+- They are created automatically whenever an inner function references a variable from an outer function.  
+- Understanding closures helps avoid common pitfalls such as unintentionally sharing mutable state across iterations.  
 
-Code Example:
-function createCounter(initialValue) {
-    // private variable, not accessible from outside
-    let count = initialValue || 0;
+Code example with comments:  
+function makeCounter(start) {                 // outer function creates a private variable  
+    let count = start;                        // this variable is captured by the inner function  
 
-    // the returned object forms the public API
-    return {
-        // increments count and returns the new value
-        increment: function () {
-            count += 1;
-            return count;
-        },
-        // decrements count and returns the new value
-        decrement: function () {
-            count -= 1;
-            return count;
-        },
-        // provides a read‑only view of the current count
-        getValue: function () {
-            return count;
-        }
-    };
-}
+    return function increment(step = 1) {     // the inner function forms a closure over `count`  
+        count += step;                        // modifies the captured variable  
+        console.log(`Current count: ${count}`); // can use it even after `makeCounter` returns  
+    };                                         // the returned function retains access to `count`  
 
-// usage
-const counter = createCounter(10);
-console.log(counter.increment()); // 11
-console.log(counter.increment()); // 12
-console.log(counter.decrement()); // 11
-console.log(counter.getValue());  // 11
+}                                             // end of `makeCounter`  
 
-// Trying to access the private variable directly fails
-console.log(counter.count); // undefined (count is hidden inside the closure)
+const counterA = makeCounter(10); // creates a new closure with its own `count`  
+counterA();        // prints: Current count: 11  
+counterA(5);       // prints: Current count: 16  
+
+const counterB = makeCounter(0);  // independent closure, separate `count` value  
+counterB(2);       // prints: Current count: 2  
+counterB();        // prints: Current count: 3  
+
+// Each counter maintains its own private state because of closures.  
 */
 
 /* AI
-Topic: Few‑Shot Prompt Engineering with OpenAI’s Chat Completion API  
+Topic: Prompt Engineering for Few‑Shot Learning with OpenAI’s Completion API  
 
 Explanation:  
-Few‑shot prompting provides the model with example input‑output pairs within the same request, guiding it to produce the desired style or format. By embedding a few representative examples, you reduce the need for extensive fine‑tuning while still achieving high accuracy for specialized tasks. This technique works especially well with large language models that can infer patterns from limited context. The approach is lightweight, requires only API calls, and can be adapted on the fly for different domains. Properly crafted examples and clear instructions often yield results comparable to custom models.
+Few‑shot prompting lets you teach a language model a new task by providing a handful of example input‑output pairs directly in the prompt. The model then infers the pattern and applies it to new inputs without any fine‑tuning. Careful selection of examples, clear delimiters, and concise instructions improve consistency and reduce hallucination. This technique works well for classification, data extraction, and code generation tasks. By adjusting temperature and max tokens you can trade off creativity for determinism, which is crucial when the output must follow a strict format.  
 
 Code example (Python, using the openai library):  
 
 import os  
 import openai  
 
-# Load your API key from an environment variable  
+# Set your OpenAI API key – keep it out of version control  
 openai.api_key = os.getenv("OPENAI_API_KEY")  
 
-# Define a few‑shot prompt: system message + two example interactions + the new user query  
-messages = [  
-    {"role": "system", "content": "You are an assistant that converts plain English descriptions of data transformations into pandas code."},  
-    {"role": "user", "content": "Load the CSV file 'sales.csv' and show the first five rows."},  
-    {"role": "assistant", "content": "import pandas as pd\ndf = pd.read_csv('sales.csv')\nprint(df.head())"},  
-    {"role": "user", "content": "Filter rows where the column 'region' equals 'EMEA' and compute the total sales."},  
-    {"role": "assistant", "content": "filtered = df[df['region'] == 'EMEA']\ntotal_sales = filtered['sales'].sum()\nprint(total_sales)"} ,  
-    {"role": "user", "content": "Group the data by 'product' and calculate the average profit per product."}  
+# Define a few‑shot prompt for sentiment classification  
+examples = [  
+    {"text": "I love this product!", "label": "Positive"},  
+    {"text": "The movie was boring and too long.", "label": "Negative"},  
+    {"text": "It arrived on time, but the quality is mediocre.", "label": "Neutral"}  
 ]  
 
-# Call the Chat Completion API with the constructed messages  
-response = openai.ChatCompletion.create(  
-    model="gpt-4o-mini",  
-    messages=messages,  
-    temperature=0.0,   # deterministic output for code generation  
-    max_tokens=200  
+# Build the prompt with clear separators  
+prompt = "Classify the sentiment of the following sentences as Positive, Negative, or Neutral.\n\n"  
+for ex in examples:  
+    prompt += f"Sentence: {ex['text']}\nSentiment: {ex['label']}\n---\n"  
+
+# New input we want the model to classify  
+new_sentence = "The customer service was exceptionally helpful."  
+prompt += f"Sentence: {new_sentence}\nSentiment:"  
+
+# Call the API with deterministic settings  
+response = openai.Completion.create(  
+    model="gpt-4o-mini",          # lightweight model suitable for prompting  
+    prompt=prompt,  
+    max_tokens=5,                 # we only need the label word  
+    temperature=0.0,              # deterministic output  
+    stop=["---"]                  # stop at the separator if the model continues  
 )  
 
-# Extract and print the generated pandas code  
-generated_code = response.choices[0].message.content.strip()  
-print("Generated pandas code:")  
-print(generated_code)  
+# Extract and print the predicted label  
+predicted_label = response.choices[0].text.strip()  
+print(f"Predicted sentiment: {predicted_label}")   # Expected output: "Positive"   (or appropriate label)
 */
 
