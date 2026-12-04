@@ -1,248 +1,286 @@
 <?php
-// 2026-12-02 23:04:03
+// 2026-12-04 02:19:51
 
 /* PHP
-Topic: PDO Prepared Statements in PHP
+Topic: Prepared Statements with PDO  
 
-Explanation:
-Prepared statements are a secure way to execute SQL queries with user‑supplied data. They separate the query structure from the actual values, preventing SQL injection attacks. PDO (PHP Data Objects) provides a consistent interface for prepared statements across many database systems. You prepare the statement once, bind parameters, and then execute it as many times as needed. This approach also improves performance for repeated queries because the database can cache the execution plan.
+Explanation:  
+Prepared statements separate SQL code from data, preventing SQL injection attacks. PDO (PHP Data Objects) provides a uniform API for interacting with many database systems. When a statement is prepared, the database parses and compiles the query once, then can be executed multiple times with different parameters efficiently. Binding values to placeholders ensures proper escaping and type handling. This approach also improves performance for repeated queries in loops or batch operations.  
 
-Code example with comments:
-// Create a PDO instance to connect to a MySQL database
-$dsn = 'mysql:host=localhost;dbname=example_db;charset=utf8mb4';
-$username = 'db_user';
-$password = 'db_pass';
-$options = [
-    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, // Throw exceptions on errors
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, // Fetch rows as associative arrays
-];
-$pdo = new PDO($dsn, $username, $password, $options);
+Code Example:  
+<?php  
+// Create a PDO connection (replace DSN, username, password with real values)  
+$pdo = new PDO('mysql:host=localhost;dbname=testdb;charset=utf8mb4', 'dbuser', 'dbpass');  
 
-// Prepare an INSERT statement with named placeholders
-$sql = 'INSERT INTO users (username, email, created_at) VALUES (:username, :email, NOW())';
-$stmt = $pdo->prepare($sql); // The query is sent to the server but not executed yet
+// Prepare an INSERT statement with named placeholders  
+$stmt = $pdo->prepare('INSERT INTO users (username, email, created_at) VALUES (:username, :email, :created)');  
 
-// Bind values to the placeholders and execute
-$data = [
-    ':username' => 'alice',
-    ':email'    => 'alice@example.com',
-];
-$stmt->execute($data); // The statement is executed safely with the bound parameters
+// Bind values to the placeholders (automatic type detection)  
+$stmt->bindValue(':username', $userName, PDO::PARAM_STR);  
+$stmt->bindValue(':email', $userEmail, PDO::PARAM_STR);  
+$stmt->bindValue(':created', date('Y-m-d H:i:s'), PDO::PARAM_STR);  
 
-// For a SELECT query, you can fetch results after execution
-$stmt = $pdo->prepare('SELECT id, username, email FROM users WHERE email = :email');
-$stmt->execute([':email' => 'alice@example.com']);
-$user = $stmt->fetch(); // Retrieve the matching row as an associative array
-print_r($user); // Display the fetched user data.
+// Execute the prepared statement  
+if ($stmt->execute()) {  
+    echo 'User added successfully.';  
+} else {  
+    echo 'Error inserting user.';  
+}  
+?>
 */
 
 /* Laravel
-Laravel Queues with Redis
+Topic: Eloquent One-to-Many Relationship
 
-Explanation  
-Laravel queues allow you to defer time‑consuming tasks such as sending emails, processing images, or interacting with external APIs. By configuring the queue driver to use Redis, you get an in‑memory data store that provides fast, reliable message handling. Jobs are pushed onto a Redis list and workers pull them off, processing each job in isolation. This approach keeps the main request cycle snappy and improves overall application responsiveness. Laravel’s queue system also offers retry attempts, delays, and job chaining out of the box.
+Explanation:
+- In Laravel, a one-to-many relationship links a parent model that can have multiple child records, such as a Post having many Comments.  
+- The relationship is defined in the parent model using the hasMany method and in the child model using the belongsTo method.  
+- Laravel automatically infers foreign key names, but you can specify custom keys if needed.  
+- Eager loading the relationship with with() reduces query count and improves performance.  
+- Accessing the related models is as simple as using dynamic properties or query builder methods on the relationship.  
+- This pattern is fundamental for building relational data structures in Laravel applications.  
 
-Code Example  
+Code example (models, migration, and controller usage):
 
-// app/Jobs/SendWelcomeEmail.php  
-namespace App\Jobs;  
+// database/migrations/2024_01_01_000000_create_posts_table.php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
-use Illuminate\Bus\Queueable;  
-use Illuminate\Contracts\Queue\ShouldQueue;  
-use Illuminate\Foundation\Bus\Dispatchable;  
-use Illuminate\Queue\InteractsWithQueue;  
-use Illuminate\Queue\SerializesModels;  
-use App\Mail\WelcomeMail;  
-use Mail;  
+class CreatePostsTable extends Migration
+{
+    public function up()
+    {
+        Schema::create('posts', function (Blueprint $table) {
+            $table->id();                     // primary key
+            $table->string('title');
+            $table->text('body');
+            $table->timestamps();
+        });
+    }
 
-class SendWelcomeEmail implements ShouldQueue  
-{  
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;  
+    public function down()
+    {
+        Schema::dropIfExists('posts');
+    }
+}
 
-    protected $user;  
+// database/migrations/2024_01_01_000001_create_comments_table.php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
-    /**  
-     * Create a new job instance.  
-     *  
-     * @param  \App\Models\User  $user  
-     * @return void  
-     */  
-    public function __construct($user)  
-    {  
-        $this->user = $user;  
-    }  
+class CreateCommentsTable extends Migration
+{
+    public function up()
+    {
+        Schema::create('comments', function (Blueprint $table) {
+            $table->id();                     // primary key
+            $table->foreignId('post_id')      // foreign key linking to posts
+                  ->constrained()
+                  ->onDelete('cascade');
+            $table->text('content');
+            $table->timestamps();
+        });
+    }
 
-    /**  
-     * Execute the job.  
-     *  
-     * @return void  
-     */  
-    public function handle()  
-    {  
-        // Send the welcome email using the built‑in Mail facade  
-        Mail::to($this->user->email)->send(new WelcomeMail($this->user));  
-    }  
-}  
+    public function down()
+    {
+        Schema::dropIfExists('comments');
+    }
+}
 
-// Dispatch the job (e.g., in a controller after user registration)  
-use App\Jobs\SendWelcomeEmail;  
+// app/Models/Post.php
+namespace App\Models;
 
-public function register(Request $request)  
-{  
-    $user = User::create($request->all());  
+use Illuminate\Database\Eloquent\Model;
 
-    // Push the job onto the Redis queue named "default"  
-    SendWelcomeEmail::dispatch($user);  
+class Post extends Model
+{
+    // A post can have many comments
+    public function comments()
+    {
+        return $this->hasMany(Comment::class);
+    }
+}
 
-    return response()->json(['message' => 'User registered, welcome email queued.']);  
-}  
+// app/Models/Comment.php
+namespace App\Models;
 
-// .env configuration for Redis queue driver  
-QUEUE_CONNECTION=redis  
+use Illuminate\Database\Eloquent\Model;
 
-// config/queue.php – ensure the redis connection is defined  
-'connections' => [  
-    'redis' => [  
-        'driver' => 'redis',  
-        'connection' => 'default',  
-        'queue' => env('REDIS_QUEUE', 'default'),  
-        'retry_after' => 90,  
-        'block_for' => null,  
-    ],  
-    // other connections...  
-],  
+class Comment extends Model
+{
+    // A comment belongs to a single post
+    public function post()
+    {
+        return $this->belongsTo(Post::class);
+    }
+}
 
-// Start a worker to process the queue (run in terminal)  
-php artisan queue:work redis --tries=3 --timeout=60  
+// app/Http/Controllers/PostController.php
+namespace App\Http\Controllers;
 
-// Optional: to run the worker as a daemon using Supervisor, create a config like:  
-[program:laravel-queue]  
-process_name=%(program_name)s_%(process_num)02d  
-command=php /path/to/your/project/artisan queue:work redis --sleep=3 --tries=3  
-autostart=true  
-autorestart=true  
-numprocs=3  
-user=www-data  
-redirect_stderr=true  
-stdout_logfile=/path/to/your/project/storage/logs/laravel-queue.log  
+use App\Models\Post;
+use Illuminate\Http\Request;
+
+class PostController extends Controller
+{
+    // Store a new post with its comments
+    public function store(Request $request)
+    {
+        $post = Post::create($request->only(['title', 'body']));
+
+        // Example: creating multiple comments for the post
+        $commentsData = $request->input('comments', []); // expects array of comment contents
+        foreach ($commentsData as $content) {
+            $post->comments()->create(['content' => $content]);
+        }
+
+        return response()->json($post->load('comments'), 201);
+    }
+
+    // Retrieve a post with its comments using eager loading
+    public function show($id)
+    {
+        $post = Post::with('comments')->findOrFail($id);
+        return response()->json($post);
+    }
+}
 */
 
 /* MySQL
-MySQL Topic: Stored Procedures  
+Topic: Recursive Common Table Expressions (CTE) for Hierarchical Data
 
-Explanation:  
-Stored procedures are pre‑compiled SQL code stored in the MySQL server that can be executed repeatedly with optional input parameters. They help encapsulate business logic, reduce network traffic, and improve performance by avoiding repeated parsing of identical queries. You can declare variables, use flow‑control statements (IF, LOOP, WHILE), and handle errors inside a procedure. Permissions to execute a procedure are controlled separately from the underlying tables. They are useful for tasks such as batch updates, data validation, or complex calculations that need to run on the server side.  
+Explanation:
+A Recursive CTE allows you to query hierarchical or tree‑structured data in a single statement.  
+The CTE is defined with two parts: an anchor query that returns the root rows, and a recursive query that references the CTE itself to walk down the hierarchy.  
+Each iteration adds a new level until no more rows are returned, effectively performing a depth‑first traversal.  
+Recursive CTEs are useful for organizational charts, category trees, bill‑of‑materials, or any parent‑child relationship.  
+MySQL 8.0+ supports this feature, making it possible to replace procedural loops with set‑based logic.
 
-Code Example:  
-CREATE PROCEDURE TransferFunds(  
-    IN p_sender_id INT,  
-    IN p_receiver_id INT,  
-    IN p_amount DECIMAL(10,2)  
-)  
-BEGIN  
-    -- Verify that the sender has sufficient balance  
-    DECLARE v_sender_balance DECIMAL(10,2);  
-    SELECT balance INTO v_sender_balance  
-    FROM accounts  
-    WHERE account_id = p_sender_id  
-    FOR UPDATE;  
-  
-    IF v_sender_balance < p_amount THEN  
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Insufficient funds';  
-    END IF;  
-  
-    -- Deduct amount from sender  
-    UPDATE accounts  
-    SET balance = balance - p_amount  
-    WHERE account_id = p_sender_id;  
-  
-    -- Add amount to receiver  
-    UPDATE accounts  
-    SET balance = balance + p_amount  
-    WHERE account_id = p_receiver_id;  
-  
-    -- Record the transaction  
-    INSERT INTO transactions(sender_id, receiver_id, amount, trans_date)  
-    VALUES (p_sender_id, p_receiver_id, p_amount, NOW());  
-END;  
+Code example (employees table with columns id, name, manager_id):
 
--- To call the procedure:  
-CALL TransferFunds(101, 202, 250.00);   (this line is an example of execution)
+CREATE TABLE employees (
+    id INT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    manager_id INT NULL,
+    FOREIGN KEY (manager_id) REFERENCES employees(id)
+);
+
+INSERT INTO employees (id, name, manager_id) VALUES
+(1, 'Alice', NULL),      -- top‑level manager
+(2, 'Bob', 1),
+(3, 'Carol', 1),
+(4, 'David', 2),
+(5, 'Eve', 2),
+(6, 'Frank', 3);
+
+-- Recursive CTE to list each employee with their level in the hierarchy
+WITH RECURSIVE org_chart AS (
+    -- Anchor query: select the top‑level managers (no manager_id)
+    SELECT
+        id,
+        name,
+        manager_id,
+        1 AS level
+    FROM employees
+    WHERE manager_id IS NULL
+
+    UNION ALL
+
+    -- Recursive part: join employees to the previous level
+    SELECT
+        e.id,
+        e.name,
+        e.manager_id,
+        oc.level + 1 AS level
+    FROM employees e
+    INNER JOIN org_chart oc ON e.manager_id = oc.id
+)
+SELECT
+    id,
+    name,
+    manager_id,
+    level
+FROM org_chart
+ORDER BY level, manager_id, id;
+
+-- The result shows each employee, their direct manager, and the depth (level) in the hierarchy.  
 */
 
 /* JavaScript
-Topic: Closures and Lexical Scoping in JavaScript  
+Topic: Closures in JavaScript
 
 Explanation:  
-- A closure is a function that retains access to variables from its outer (enclosing) scope even after that outer function has finished executing.  
-- JavaScript’s lexical scoping means a function’s scope is determined by where it is written in the source code, not by where it is called.  
-- Closures enable data privacy, function factories, and partial application, making them a powerful tool for modular code.  
-- They are created automatically whenever an inner function references a variable from an outer function.  
-- Understanding closures helps avoid common pitfalls such as unintentionally sharing mutable state across iterations.  
+A closure is a function that retains access to the variables from its lexical scope even after that outer function has finished executing. This enables private data, function factories, and maintaining state across multiple calls without exposing variables globally. Closures are created each time a function is defined, capturing the current environment. Understanding closures helps avoid common pitfalls like unintended memory retention. They are fundamental for patterns such as module design and currying.
 
-Code example with comments:  
-function makeCounter(start) {                 // outer function creates a private variable  
-    let count = start;                        // this variable is captured by the inner function  
-
-    return function increment(step = 1) {     // the inner function forms a closure over `count`  
-        count += step;                        // modifies the captured variable  
-        console.log(`Current count: ${count}`); // can use it even after `makeCounter` returns  
-    };                                         // the returned function retains access to `count`  
-
-}                                             // end of `makeCounter`  
-
-const counterA = makeCounter(10); // creates a new closure with its own `count`  
-counterA();        // prints: Current count: 11  
-counterA(5);       // prints: Current count: 16  
-
-const counterB = makeCounter(0);  // independent closure, separate `count` value  
-counterB(2);       // prints: Current count: 2  
-counterB();        // prints: Current count: 3  
-
-// Each counter maintains its own private state because of closures.  
+Code example with comments:
+function makeCounter() {                     // outer function creates a private count variable
+    let count = 0;                           // this variable is not accessible from outside
+    return function() {                     // inner function forms a closure over count
+        count += 1;                          // updates the private count
+        return count;                        // returns the current count value
+    };
+}
+const counterA = makeCounter();               // each call gets its own independent closure
+console.log(counterA()); // 1
+console.log(counterA()); // 2
+const counterB = makeCounter();               // a separate counter with its own private count
+console.log(counterB()); // 1
+console.log(counterA()); // 3   // counterA continues from where it left off  
 */
 
 /* AI
-Topic: Prompt Engineering for Few‑Shot Learning with OpenAI’s Completion API  
+Prompt Engineering – Few‑Shot Prompting for Text Classification  
 
-Explanation:  
-Few‑shot prompting lets you teach a language model a new task by providing a handful of example input‑output pairs directly in the prompt. The model then infers the pattern and applies it to new inputs without any fine‑tuning. Careful selection of examples, clear delimiters, and concise instructions improve consistency and reduce hallucination. This technique works well for classification, data extraction, and code generation tasks. By adjusting temperature and max tokens you can trade off creativity for determinism, which is crucial when the output must follow a strict format.  
+Few‑shot prompting lets a language model learn a task from just a handful of labeled examples included in the prompt.  
+By presenting the model with several input‑label pairs, it can infer the pattern and apply it to new inputs without further training.  
+The approach works well for tasks where collecting large datasets is costly, such as niche sentiment analysis or custom intent detection.  
+Key to success is clear formatting, consistent labeling, and keeping the examples short to stay within token limits.  
+When combined with temperature‑0 sampling, the model’s predictions become deterministic and reliable for production use.  
 
-Code example (Python, using the openai library):  
+# Code example (Python, OpenAI API)  
 
 import os  
 import openai  
 
-# Set your OpenAI API key – keep it out of version control  
+# Load your API key from environment variable  
 openai.api_key = os.getenv("OPENAI_API_KEY")  
 
 # Define a few‑shot prompt for sentiment classification  
-examples = [  
-    {"text": "I love this product!", "label": "Positive"},  
-    {"text": "The movie was boring and too long.", "label": "Negative"},  
-    {"text": "It arrived on time, but the quality is mediocre.", "label": "Neutral"}  
-]  
+prompt = """Classify the sentiment of the following sentences as Positive, Negative, or Neutral.
 
-# Build the prompt with clear separators  
-prompt = "Classify the sentiment of the following sentences as Positive, Negative, or Neutral.\n\n"  
-for ex in examples:  
-    prompt += f"Sentence: {ex['text']}\nSentiment: {ex['label']}\n---\n"  
+Sentence: I love the new design of the app!  
+Sentiment: Positive
 
-# New input we want the model to classify  
-new_sentence = "The customer service was exceptionally helpful."  
-prompt += f"Sentence: {new_sentence}\nSentiment:"  
+Sentence: The update caused many crashes on my device.  
+Sentiment: Negative
 
-# Call the API with deterministic settings  
-response = openai.Completion.create(  
-    model="gpt-4o-mini",          # lightweight model suitable for prompting  
-    prompt=prompt,  
-    max_tokens=5,                 # we only need the label word  
-    temperature=0.0,              # deterministic output  
-    stop=["---"]                  # stop at the separator if the model continues  
-)  
+Sentence: The app works as expected.  
+Sentiment: Neutral
 
-# Extract and print the predicted label  
-predicted_label = response.choices[0].text.strip()  
-print(f"Predicted sentiment: {predicted_label}")   # Expected output: "Positive"   (or appropriate label)
+Sentence: {input_sentence}
+Sentiment:"""  
+
+def classify_sentiment(text):  
+    # Insert the user‑provided sentence into the prompt  
+    filled_prompt = prompt.format(input_sentence=text)  
+
+    response = openai.Completion.create(  
+        model="text-davinci-003",  
+        prompt=filled_prompt,  
+        max_tokens=1,            # Only need the single word label  
+        temperature=0,          # Deterministic output  
+        top_p=1,  
+        stop=["\n"]             # Stop at end of line  
+    )  
+
+    # The model returns the label with possible whitespace – strip it  
+    sentiment = response.choices[0].text.strip()  
+    return sentiment  
+
+# Example usage  
+print(classify_sentiment("The battery life is terrible after the recent update."))   # Expected: Negative  
 */
 
